@@ -57,7 +57,10 @@ const DATA = {
       stack: ["Python", "Gemini"], link: "https://youtu.be/Qdq_-G4fj9U" },
     { category: "VR GAME", name: "Sushi Stacker", idea: "A virtual reality cooking simulator", role: "PM + SOFTWARE ENGINEER",
       description: "A VR cooking game where players prepare and stack sushi with their hands. I took it from concept to playable prototype, creating the environment, 3D assets, game mechanics, hand tracking and physics.",
-      stack: ["C#", "Autodesk Maya", "Adobe Substance 3D Stager"], link: "https://youtu.be/lAwVdwAwRqI" }
+      stack: ["C#", "Autodesk Maya", "Adobe Substance 3D Stager"], link: "https://youtu.be/lAwVdwAwRqI" },
+    { category: "SOCIAL APP", name: "MunchMatch", idea: "No more lonely solo meals", role: "PM + DESIGNER + SWE",
+      description: "An app that helps students find someone to grab a meal with, based on shared interests and availability. Students can match with someone similar or at random, message each other, and leave feedback afterward. I was a product manager, designer and software engineer on our team of five. We won 1st place in our Database Systems class of 250 students at Duke.",
+      stack: ["React", "Python", "Flask", "PostgreSQL"], link: "https://youtu.be/Q317xmLOeAQ" }
   ],
 
   // "Me" section: each part has a title and its paragraphs
@@ -231,7 +234,7 @@ dd{margin:0;font-weight:650;overflow-wrap:anywhere}
   background:linear-gradient(#7db4ff00,#7db4ff55 70%,#dcecff 95%,#fff 98%,#7db4ff00)}
 .scanning .beam{opacity:.42}
 .scanning .light{opacity:1;background:none}
-.scanning .light::after{animation:beam .8s linear 1}
+.scanning .light::after{animation:beam .75s ease-in-out 2 alternate}
 @keyframes beam{to{transform:translateY(320%)}}
 
 /* scanner */
@@ -265,6 +268,10 @@ dd{margin:0;font-weight:650;overflow-wrap:anywhere}
 
 .skipGate{margin-top:10px;min-height:44px;padding:0 20px;font-size:15px;font-weight:650;color:#4a2a18;background:#fffdf6;border:2px solid #6b3a1c;border-radius:22px;position:relative;z-index:3}
 .skipGate:hover{background:#f6e2b4}
+.gateButtons{display:flex;justify-content:center;gap:10px}
+.soundBtn{width:44px;padding:0;display:grid;place-items:center}
+.soundBtn .off,.soundBtn[aria-pressed="false"] .on{display:none}
+.soundBtn[aria-pressed="false"] .off{display:inline}
 
 /* ───────── 2. POSTCARD AND HANGING LETTERS ───────── */
 #site{padding-bottom:var(--bar)}
@@ -607,7 +614,7 @@ dialog::backdrop{background:#141c3ab8}
       <div class="panel" aria-hidden="true"><div class="lcd" id="lcd">READY</div><div class="led"></div></div>
     </div>
   </div>
-  <div class="say" aria-live="polite"><p id="say1"></p><p id="say2"></p><button class="skipGate" id="skipGate">Skip to portfolio</button></div>
+  <div class="say" aria-live="polite"><p id="say1"></p><p id="say2"></p><div class="gateButtons"><button class="skipGate" id="skipGate">Skip to portfolio</button><button class="skipGate soundBtn" id="soundBtn" aria-label="Sound" aria-pressed="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.500h3L10.500 4v12L6 12.500H3z" fill="currentColor"/><path class="on" d="M13.500 7.500a3.500 3.500 0 0 1 0 5M15.800 5.200a6.800 6.800 0 0 1 0 9.600"/><path class="off" d="M13.500 8l4 4M17.500 8l-4 4"/></svg></button></div></div>
 </div>
 
 <div id="site" inert>
@@ -720,6 +727,59 @@ const say = (a, b = "") => { $("say1").textContent = a; $("say2").textContent = 
 const move = (x, y, s, r) => { book.style.setProperty("--x", x + "px"); book.style.setProperty("--y", y + "px"); book.style.setProperty("--s", s); book.style.setProperty("--r", r + "deg"); };
 const light = s => { gate.classList.remove("st-ready","st-scanning","st-verified"); gate.classList.add("st-" + s); $("lcd").textContent = s.toUpperCase(); };
 
+/* Sounds: made in the browser, so there are no audio files */
+let audio = null, soundOn = true;
+try { soundOn = localStorage.getItem("sound") !== "off"; } catch {}
+const showSound = () => $("soundBtn").setAttribute("aria-pressed", soundOn);
+showSound();
+$("soundBtn").onclick = () => { soundOn = !soundOn; showSound(); try { localStorage.setItem("sound", soundOn ? "on" : "off"); } catch {} };
+/* Browsers only allow sound after a click, tap or key press */
+function wakeAudio(){ try { audio ??= new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch {} }
+function tone(ctx, type, from, to, at, length, volume){
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+  o.type = type; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + length);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(volume, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + length);
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + length + .02);
+}
+/* Paper: a very short, soft tap of noise (quick start, fast fade) */
+function paper(ctx, at, length, from, to, volume){
+  const n = Math.floor(ctx.sampleRate * length), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  let soft = 0;
+  for (let i = 0; i < n; i++){ soft += ((Math.random() * 2 - 1) - soft) * .22; d[i] = soft * 1.15 * Math.min(1, i / (ctx.sampleRate * .004)) * (1 - i / n) ** 3; }
+  const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + at;
+  src.buffer = b; bp.type = "bandpass"; bp.Q.value = .5; bp.frequency.setValueAtTime(from, t); bp.frequency.exponentialRampToValueAtTime(to, t + length);
+  g.gain.value = volume; src.connect(bp).connect(g).connect(ctx.destination); src.start(t);
+}
+/* Scanner motor: a steady low buzz that slides in pitch */
+function motor(ctx, at, length, from, to){
+  const t = ctx.currentTime + at, g = ctx.createGain(), lp = ctx.createBiquadFilter();
+  lp.type = "lowpass"; lp.frequency.value = 620;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.09, t + .05); g.gain.setValueAtTime(.09, t + length - .06); g.gain.linearRampToValueAtTime(0, t + length);
+  [1, 2.01].forEach(k => { const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(from * k, t); o.frequency.linearRampToValueAtTime(to * k, t + length); o.connect(lp); o.start(t); o.stop(t + length + .02); });
+  lp.connect(g).connect(ctx.destination);
+}
+const sounds = {
+  open(ctx){   // two quick page flicks, then the cover lands
+    paper(ctx, .06, .09, 1500, 1000, .55); paper(ctx, .2, .1, 1900, 1200, .6);
+    tone(ctx, "sine", 125, 65, .6, .12, .24); paper(ctx, .6, .06, 700, 400, .4);
+  },
+  scan(ctx){   // start beep, motor running down and back with the light, quick data blips
+    tone(ctx, "square", 1040, 1040, 0, .09, .05);
+    motor(ctx, .08, .68, 92, 128); motor(ctx, .8, .68, 128, 92);
+    for (let i = 0; i < 14; i++) tone(ctx, "square", [1480, 1760, 1480, 1980][i % 4], [1480, 1760, 1480, 1980][i % 4], .16 + i * .092, .035, .022);
+  },
+  verified(ctx){ tone(ctx, "sine", 880, 880, 0, .16, .16); tone(ctx, "sine", 1318.5, 1318.5, .12, .36, .16); },
+  stamp(ctx){   // low thump plus a short burst of paper noise
+    tone(ctx, "sine", 170, 52, 0, .2, .6);
+    const n = Math.floor(ctx.sampleRate * .09), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+    const src = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = b; lp.type = "lowpass"; lp.frequency.value = 1500; g.gain.value = .45;
+    src.connect(lp).connect(g).connect(ctx.destination); src.start();
+  }
+};
+const play = name => { if (soundOn && audio) try { sounds[name](audio); } catch {} };
+
 function reset(){
   timers.forEach(clearTimeout); timers = [];
   state = "closed";
@@ -731,6 +791,7 @@ function reset(){
 }
 function openBook(){
   if (state !== "closed") return;
+  wakeAudio(); play("open");
   state = "opening";
   book.classList.replace("closed", "open");
   later(() => {
@@ -752,13 +813,15 @@ function spot(){
 const place = () => { const t = spot(); move(t.x, t.y, t.s, 0); };
 function scan(){
   if (state !== "open") return;
+  wakeAudio();
   state = "scanning"; book.classList.add("fast");
   book.classList.remove("can-drag"); gate.classList.remove("is-open"); glass.classList.remove("over");
   place();
-  later(() => { light("scanning"); book.classList.add("scanning"); say("Scanning photo page..."); }, 350);
-  later(() => { book.classList.remove("scanning"); light("verified"); }, 1150);
-  later(() => { state = "verified"; book.classList.add("verified"); say("Admitted. Welcome in, passenger"); }, 1150);
-  later(enter, 2700);
+  later(() => { light("scanning"); play("scan"); book.classList.add("scanning"); say("Scanning photo page..."); }, 350);
+  later(() => { book.classList.remove("scanning"); light("verified"); play("verified"); }, 1900);
+  later(() => { state = "verified"; book.classList.add("verified"); say("Admitted. Welcome in, passenger"); }, 2350);
+  later(() => play("stamp"), calm ? 2350 : 2600);   // when the WELCOME stamp lands
+  later(enter, 3800);
 }
 function enter(){
   state = "in";
@@ -774,11 +837,11 @@ function backToGate(){
   $("cover").focus({ preventScroll: true });
 }
 $("back").onclick = backToGate;
-$("skipGate").onclick = () => { timers.forEach(clearTimeout); timers = []; enter(); };
+$("skipGate").onclick = () => { timers.forEach(clearTimeout); timers = []; if (audio){ audio.close(); audio = null; } enter(); };
 $("cover").addEventListener("click", openBook);
 glass.addEventListener("click", scan);
 addEventListener("keydown", e => {
-  if (e.key !== "Enter" || state === "in" || e.target === $("skipGate")) return;
+  if (e.key !== "Enter" || state === "in" || e.target.closest?.(".gateButtons")) return;
   e.preventDefault();
   if (e.repeat) return;
   state === "closed" ? openBook() : scan();
@@ -876,11 +939,11 @@ document.querySelectorAll("[data-link]").forEach(a => setLink(a, DATA.links[a.da
 /* ══════════ 3. STAMPS ══════════ */
 const inks = ["#7d5410", "var(--brick)", "var(--green)", "var(--grey)"], tilt = [-7, 3, -4, 8];
 $("row").innerHTML = DATA.projects.map((p, i) => {
-  const last = i === DATA.projects.length - 1, round = i % 4 === 0 || i % 4 === 3;
+  const round = i % 4 === 0 || i % 4 === 3;
   const st = `--c:${inks[i % 4]};--r:${tilt[i % 4]}deg`, nm = `<span class="nm">${esc(p.name)}</span><span class="id">${esc(p.idea)}</span>`;
   return round
     ? `<button class="stamp round" data-i="${i}" style="${st}"><span class="ink"><svg viewBox="0 0 240 240" fill="none" stroke="currentColor">
-        <circle cx="120" cy="120" r="115" stroke-width="4"${last ? ' stroke-dasharray="13 7"' : ""}/><circle cx="120" cy="120" r="82" stroke-width="1.800"/>
+        <circle cx="120" cy="120" r="115" stroke-width="4"/><circle cx="120" cy="120" r="82" stroke-width="1.800"/>
         <path id="u${i}" d="M27 120a93 93 0 0 1 186 0" stroke="none"/><path id="d${i}" d="M15 120a105 105 0 0 0 210 0" stroke="none"/>
         <text stroke="none" text-anchor="middle"><textPath href="#u${i}" startOffset="50%">${esc(p.category)}</textPath></text>
         <text stroke="none" text-anchor="middle"><textPath href="#d${i}" startOffset="50%">${esc(p.role)}</textPath></text></svg>
